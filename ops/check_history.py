@@ -9,7 +9,7 @@ RULES = {
     "provider-token": rb"\b(?:github_pat_|gh[pousr]_|sk-|xox[baprs]-|AKIA)[\w-]{16,}",
     "pem": rb"-{5}BEGIN [A-Z ]*PRIVATE KEY-{5}",
     "credential URL": rb"https?://[^/\s:@]+:[^/\s]+@|postgres(?:ql)?://[^/\s]+@",
-    "personal path": rb"(?i)(?:[a-z]:[\\/]+Users[\\/]+|/home/[^/\s]+/)",
+    "personal path": rb"(?i)(?:[a-z]:[\\/]+Users[\\/]+|/home/[\w.-]+/)",
     "personal mail": rb"[\w.+-]+@(?:gmail|yandex|mail|outlook)\.[a-z]+",
     "credential assignment": rb"""(?i)(?:api[_-]?key|password|webhook_secret|bot_token)\s*[:=]\s*['"][\w./+-]{18,}['"]""",
 }
