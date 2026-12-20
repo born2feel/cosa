@@ -48,6 +48,7 @@ class RemoteTimeout(RemoteError):
 
 def split_text(text):
     """Bound chunks by UTF-16 units while preserving each Unicode character."""
+    text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
     start = units = 0
     for index, char in enumerate(text):
         width = 2 if ord(char) > 0xFFFF else 1
@@ -345,10 +346,11 @@ class Gateway:
         sender, chat = message.get("from"), message.get("chat")
         if not isinstance(sender, dict) or not isinstance(chat, dict):
             return
-        if sender.get("id") != self.allowed_user or chat.get("type") != "private":
+        if (type(sender.get("id")) is not int or sender.get("id") != self.allowed_user
+                or chat.get("type") != "private" or chat.get("id") != self.allowed_user):
             return
         chat_id, message_id, text = chat.get("id"), message.get("message_id"), message.get("text")
-        if type(chat_id) is not int or type(message_id) is not int or not isinstance(text, str):
+        if type(chat_id) is not int or type(message_id) is not int or message_id <= 0 or not isinstance(text, str):
             return
         text = text.strip()
         if not text:
@@ -509,4 +511,3 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
