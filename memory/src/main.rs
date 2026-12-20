@@ -54,31 +54,43 @@ async fn remember(
         );
     }
 
-    let result = sqlx::query(
-        "INSERT INTO memories (user_id, content)
-         VALUES ($1, $2) RETURNING id",
-    )
-    .bind(&memory.user_id)
-    .bind(memory.content.trim())
-    .fetch_one(&pool)
-    .await;
-
-    match result {
-        Ok(row) => (
-            StatusCode::CREATED,
-            Json(json!({
-                "status": "saved",
-                "id": row.get::<i64, _>("id")
-            })),
+    match save(&pool, &memory).await {
+        Ok((id, true)) => (StatusCode::CREATED, Json(json!({"status":"saved","id":id}))),
+        Ok((id, false)) => (StatusCode::OK, Json(json!({"status":"existing","id":id}))),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":"Database error"})),
         ),
-        Err(_) => {
-            tracing::error!("Database operation failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": "Database error"})),
-            )
-        }
     }
+}
+
+// Serialise concurrent inserts for the same owner without changing existing tables.
+async fn save(pool: &PgPool, m: &NewMemory) -> Result<(i64, bool), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)")
+        .bind(&m.user_id)
+        .execute(&mut *tx)
+        .await?;
+    let existing: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM memories WHERE user_id=$1 AND content=$2 ORDER BY id LIMIT 1",
+    )
+    .bind(&m.user_id)
+    .bind(m.content.trim())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let result = if let Some(id) = existing {
+        (id, false)
+    } else {
+        let id: i64 =
+            sqlx::query_scalar("INSERT INTO memories(user_id,content) VALUES($1,$2) RETURNING id")
+                .bind(&m.user_id)
+                .bind(m.content.trim())
+                .fetch_one(&mut *tx)
+                .await?;
+        (id, true)
+    };
+    tx.commit().await?;
+    Ok(result)
 }
 
 async fn memories(
@@ -156,10 +168,15 @@ async fn main() {
             "/memories/{user_id}/{id}",
             axum::routing::patch(manage::update).delete(manage::remove),
         )
+        .layer(axum::extract::DefaultBodyLimit::max(32768))
         .route_layer(axum::middleware::from_fn(auth::authorize))
         .with_state(pool);
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8090")
+    let port = env::var("MEMORY_PORT")
+        .unwrap_or_else(|_| "8090".into())
+        .parse::<u16>()
+        .expect("bad MEMORY_PORT");
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
         .await
         .expect("Failed to bind port");
 

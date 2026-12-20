@@ -1,9 +1,11 @@
 [package]
 name = "cosa-memory"
 version = "0.2.0"
+license = "MIT"
 edition = "2024"
 
 [dependencies]
+subtle = "2"
 axum = "0.8"
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }

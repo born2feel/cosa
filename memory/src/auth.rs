@@ -7,6 +7,7 @@ use axum::{
 };
 use serde_json::json;
 use std::env;
+use subtle::ConstantTimeEq;
 
 pub async fn authorize(request: Request, next: Next) -> Response {
     let expected = match env::var("MEMORY_API_KEY") {
@@ -19,7 +20,14 @@ pub async fn authorize(request: Request, next: Next) -> Response {
         .get("X-COSA-Memory-Key")
         .and_then(|value| value.to_str().ok());
 
-    if provided != Some(expected.as_str()) {
+    if request
+        .headers()
+        .get_all("X-COSA-Memory-Key")
+        .iter()
+        .count()
+        != 1
+        || !provided.is_some_and(|v| bool::from(v.as_bytes().ct_eq(expected.as_bytes())))
+    {
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({"error": "Unauthorized"})),
