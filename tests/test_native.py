@@ -24,6 +24,8 @@ class Peer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/search?"):
             self.answer({"results": [{"url": "https://example.org", "content": "source"}]})
+        elif self.path == "/memories/42":
+            self.answer([{"content": "embedded sample"}])
         elif self.path.startswith("/memories/42/search?"):
             self.answer({"memories": [{"content": "example"}]})
         else:

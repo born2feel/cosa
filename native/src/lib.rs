@@ -4,6 +4,7 @@ pub type Result<T> = std::result::Result<T, &'static str>;
 pub mod client;
 pub mod core;
 pub mod gateway;
+pub mod knowledge;
 pub mod router;
 pub mod scheduler;
 pub mod tools;

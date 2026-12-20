@@ -84,7 +84,10 @@ impl Parser<'_> {
     }
 }
 impl Services {
-    fn memory_request(&self, req: reqwest::RequestBuilder) -> Result<reqwest::RequestBuilder> {
+    pub(crate) fn memory_request(
+        &self,
+        req: reqwest::RequestBuilder,
+    ) -> Result<reqwest::RequestBuilder> {
         Ok(req
             .header(
                 "X-COSA-Memory-Key",
