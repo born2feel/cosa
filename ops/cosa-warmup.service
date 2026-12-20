@@ -1,0 +1,21 @@
+[Unit]
+Description=Warm COSA model after Ollama starts
+After=ollama.service
+PartOf=ollama.service
+Requisite=ollama.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/cosa/ops-v03/cosa_ops.py warmup
+TimeoutStartSec=180
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=ollama.service
