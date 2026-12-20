@@ -5,6 +5,7 @@ pub mod client;
 pub mod core;
 pub mod gateway;
 pub mod knowledge;
+pub mod plugins;
 pub mod router;
 pub mod scheduler;
 pub mod tools;

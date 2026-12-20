@@ -110,7 +110,7 @@ class Native(unittest.TestCase):
     def test_agents(self):
         for query, route in [("review: fn a(){}", "review"), ("security: snippet", "security"),
                              ("research: facts", "research"), ("ask: example", "knowledge"),
-                             ("monitor:", "monitor"), ("recall: example", "recall"), ("n8n: test", "workflow")]:
+                             ("audit: example", "audit"), ("tool: words two words", "words"), ("monitor:", "monitor"), ("recall: example", "recall"), ("n8n: test", "workflow")]:
             self.assertEqual(self.ask(query, model="b")["route"], route)
         self.assertTrue(all(self.call("/health").values()))
 

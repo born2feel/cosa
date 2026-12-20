@@ -3,6 +3,8 @@ use crate::Result;
 #[derive(Debug, PartialEq)]
 pub enum Route<'a> {
     Greet,
+    Plugin(&'a str, &'a str),
+    Audit(&'a str),
     Calculate(&'a str),
     Chat(&'a str),
     Workflow(&'a str),
@@ -35,6 +37,13 @@ pub fn route(text: &str) -> Result<Route<'_>> {
         "recall:" | "вспомни" => Route::Recall(rest),
         "search:" | "research:" => Route::Search(rest),
         "ask:" => Route::Knowledge(rest),
+        "tool:" => {
+            let (name, input) = rest
+                .split_once(char::is_whitespace)
+                .ok_or("missing plugin input")?;
+            Route::Plugin(name, input.trim())
+        }
+        "audit:" => Route::Audit(rest),
         "review:" => Route::Review(rest),
         "security:" => Route::Security(rest),
         "n8n:" => Route::Workflow(rest),
