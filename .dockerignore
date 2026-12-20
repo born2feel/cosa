@@ -1,0 +1,9 @@
+**
+!Cargo.toml
+!Cargo.lock
+!native/
+!native/**
+!memory/
+!memory/**
+**/.env*
+**/*.bak

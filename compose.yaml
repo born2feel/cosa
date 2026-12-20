@@ -1,0 +1,61 @@
+name: cosa-stage
+x-rust: &rust
+  image: cosa-local-stage:rc
+  network_mode: host
+  user: "65532:65532"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  restart: unless-stopped
+  pids_limit: 64
+  mem_limit: 192m
+  cpus: 0.75
+  stop_grace_period: 20s
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cosa_test
+      POSTGRES_DB: cosa_test
+      POSTGRES_PASSWORD: ${STAGE_DB_PASSWORD:?missing password}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./memory/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports: ["127.0.0.1:15439:5432"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U cosa_test -d cosa_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m
+    cpus: 0.5
+  memory:
+    <<: *rust
+    depends_on:
+      db: {condition: service_healthy}
+    command: ["cosa-memory"]
+    environment:
+      MEMORY_PORT: "18090"
+      MEMORY_API_KEY: ${MEMORY_API_KEY:?missing key}
+      DB_HOST: 127.0.0.1
+      DB_PORT: "15439"
+      DB_USER: cosa_test
+      DB_NAME: cosa_test
+      DB_PASSWORD: ${STAGE_DB_PASSWORD:?missing password}
+  api:
+    <<: *rust
+    build: .
+    depends_on: [memory]
+    environment:
+      COSA_LISTEN: 127.0.0.1:18100
+      COSA_MEMORY: 127.0.0.1:18090
+      COSA_N8N: 127.0.0.1:15678
+      COSA_SEARCH: 127.0.0.1:18088
+      TELEGRAM_ALLOWED_USER_ID: "42"
+      COSA_MODELS: cosa:latest
+      COSA_WEBHOOK_SECRET: ${COSA_WEBHOOK_SECRET:?missing key}
+      MEMORY_API_KEY: ${MEMORY_API_KEY:?missing key}
+      COSA_ADMIN_KEY: ${COSA_ADMIN_KEY:?missing key}
+volumes:
+  pg:
