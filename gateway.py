@@ -468,8 +468,8 @@ class Gateway:
         total = time.monotonic() - job.received_at
         self.metrics.record(outcome, started - job.received_at, finished - started, total)
         log.info(
-            "AI update=%d outcome=%s delivered=%s wait=%.2fs backend=%.2fs total=%.2fs",
-            job.update_id, outcome, delivered, started - job.received_at,
+            "AI update=%d outcome=%s delivered=%s wait=%.2fs %s=%.2fs total=%.2fs",
+            job.update_id, outcome, delivered, started - job.received_at, self.api.backend,
             finished - started, time.monotonic() - job.received_at,
         )
 
