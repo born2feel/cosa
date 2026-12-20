@@ -2,3 +2,4 @@
 pub mod config;
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub mod client;
+pub mod router;
