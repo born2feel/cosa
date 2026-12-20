@@ -118,10 +118,11 @@ def request_json(method, url, timeout, *, local=False, **kwargs):
 
 
 class Api:
-    def __init__(self, token, secret):
+    def __init__(self, token, secret, backend="n8n"):
+        self.backend = backend
         self.telegram_url = f"https://api.telegram.org/bot{token}"
         self.secret = secret
-        self.metrics = Metrics()
+        self.metrics = Metrics(backend)
 
     def telegram(self, method, payload, timeout=HTTP_TIMEOUT):
         data = request_json("POST", f"{self.telegram_url}/{method}", timeout, json=payload)
@@ -171,7 +172,8 @@ class Api:
 
     def ask(self, message, user_id):
         data = request_json(
-            "POST", WEBHOOK_URL, AI_TIMEOUT, local=True,
+            "POST", WEBHOOK_URL if self.backend == "n8n" else "http://127.0.0.1:8100/webhook/cosa-telegram",
+            AI_TIMEOUT, local=True,
             headers={"X-COSA-Secret": self.secret},
             json={"message": message, "user_id": str(user_id)},
         )
@@ -192,7 +194,7 @@ class Api:
         return "cosa:latest не загружена"
 
     def status(self):
-        lines = ["COSA Gateway: онлайн"]
+        lines = ["COSA Gateway: онлайн", f"Маршрут: {self.backend}"]
         for label, url, field, expected in (
             ("n8n", f"{N8N_URL}/healthz", "status", str),
             ("Ollama", OLLAMA_URL, "models", list),
@@ -220,7 +222,8 @@ class Job:
 
 
 class Metrics:
-    def __init__(self):
+    def __init__(self, backend="n8n"):
+        self.backend = backend
         self.started = time.monotonic()
         self.lock = threading.Lock()
         self.counts = Counter()
@@ -241,14 +244,14 @@ class Metrics:
             samples = list(self.samples)
         lines = [
             f"С запуска: сообщений {c['messages']}, принято AI {c['accepted']}, отказов {c['full']}",
-            f"n8n: успешно {c['ok']}, ошибок {c['n8n_error']}, таймаутов {c['timeout']}",
+            f"{self.backend}: успешно {c['ok']}, ошибок {c['n8n_error']}, таймаутов {c['timeout']}",
             f"Telegram: повторы polling {c['retry']}, сбоев отправки {c['delivery']}, typing {c['typing']}",
             f"Повторы отправки {c['send_retry']}, локальных приветствий {c['greeting']}",
         ]
         if samples:
             wait, inference, total = zip(*samples)
             lines.append(f"Последние {len(total)} завершённых, с: очередь {statistics.mean(wait):.2f}, "
-                         f"n8n {statistics.mean(inference):.2f}, всего {statistics.mean(total):.2f}, "
+                         f"{self.backend} {statistics.mean(inference):.2f}, всего {statistics.mean(total):.2f}, "
                          f"медиана {statistics.median(total):.2f}")
             if len(total) >= 20:
                 p95 = statistics.quantiles(total, n=100, method="inclusive")[94]
@@ -357,15 +360,14 @@ class Gateway:
             return
 
         key = (chat_id, message_id)
-        if message_id > 0:
-            if key in self.recent:
-                return
-            self.recent[key] = None
-            if len(self.recent) > RECENT_MESSAGES:
-                self.recent.popitem(last=False)
+        if key in self.recent:
+            return
+        self.recent[key] = None
+        if len(self.recent) > RECENT_MESSAGES:
+            self.recent.popitem(last=False)
 
         self.metrics.count("messages")
-        if text.startswith("/"):
+        if text.startswith("/") and not (text.startswith("/calc ") and self.api.backend == "native"):
             self.handle_command(chat_id, text.split(maxsplit=1)[0].lower())
             return
 
@@ -454,7 +456,7 @@ class Gateway:
             log.warning("AI update=%d failed: %s", job.update_id, error)
             if isinstance(error, RemoteTimeout):
                 outcome = "timeout"
-                answer = "COSA: n8n не успел ответить."
+                answer = f"COSA: {self.api.backend} не успел ответить."
             else:
                 answer = "COSA: ошибка обработки запроса."
         finally:
@@ -466,7 +468,7 @@ class Gateway:
         total = time.monotonic() - job.received_at
         self.metrics.record(outcome, started - job.received_at, finished - started, total)
         log.info(
-            "AI update=%d outcome=%s delivered=%s wait=%.2fs n8n=%.2fs total=%.2fs",
+            "AI update=%d outcome=%s delivered=%s wait=%.2fs backend=%.2fs total=%.2fs",
             job.update_id, outcome, delivered, started - job.received_at,
             finished - started, time.monotonic() - job.received_at,
         )
@@ -495,7 +497,11 @@ def main():
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
-    gateway = Gateway(Api(token, secret), allowed_user)
+    backend = os.getenv("COSA_BACKEND", "n8n")
+    if backend not in {"n8n", "native"}:
+        log.error("Expected COSA_BACKEND=n8n or native")
+        return 1
+    gateway = Gateway(Api(token, secret, backend), allowed_user)
     log.info("COSA Telegram Gateway v0.3-rc started")
     gateway.start()
     try:
