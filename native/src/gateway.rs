@@ -93,6 +93,12 @@ async fn submit(State(a): State<App>, Json(t): Json<Task>) -> Response {
 async fn decide(State(a): State<App>, Json(t): Json<Decision>) -> Response {
     reply(a.jobs.decide(t.id, t.approve).map(|_| json!({"ok":true})))
 }
+#[derive(Deserialize)]
+struct AdminQuery {
+    message: String,
+    model: Option<String>,
+}
+
 pub fn routes(app: App) -> Router {
     Router::new()
         .route("/webhook/cosa-telegram", post(ask))
@@ -109,8 +115,15 @@ pub fn routes(app: App) -> Router {
             get(|State(a): State<App>| async move { Json(a.jobs.list()) }).post(submit),
         )
         .route("/decide", post(decide))
+        .route("/ask", post(|State(a):State<App>,Json(q):Json<AdminQuery>|async move{
+            reply(a.core.ask(&q.message,q.model.as_deref()).await)
+        }))
         .layer(DefaultBodyLimit::max(32768))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize))
+        .route("/", get(||async{(
+         [("content-security-policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"),("referrer-policy","no-referrer")],
+         axum::response::Html(include_str!("../web/index.html")))}))
+        .route("/console.js",get(||async{([("content-type","text/javascript; charset=utf-8")],include_str!("../web/console.js"))}))
         .with_state(app)
 }
 async fn stop() {

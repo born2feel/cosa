@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COSA · Console</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0d141b;color:#ecf4fa}body{margin:auto;max-width:800px;padding:5vw}
+header,nav,form{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}header{justify-content:space-between}
+h1{letter-spacing:.12em}small{color:#8ab4bc}input,select,button,textarea{font:inherit;border-radius:9px;border:1px solid #334350;color:inherit;background:#18232e;padding:.8em;box-sizing:border-box;max-width:100%}
+button{cursor:pointer}button:hover,button:focus-visible{border-color:#7de1c8}button[type=submit]{background:#7de1c8;color:#101c20;font-weight:600}
+section{border-top:1px solid #344451;margin:1.5rem 0;padding:1.25rem 0}textarea{width:100%;resize:vertical}pre,p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}#notice{color:#7de1c8}
+</style>
+<header><h1>COSA</h1><small>Локальная консоль</small></header>
+<nav><input type=password id=key autocomplete=off placeholder="Ключ администратора" aria-label="Ключ администратора">
+<button id=refresh>Состояние</button><label><input type=checkbox id=notify> Следить за задачами</label></nav>
+<p role=status id=notice>Ключ хранится только в открытой вкладке.</p>
+<section><form id=ask>
+<textarea required maxlength=4000 rows=4 placeholder="Например, 137 × 249" aria-label="Запрос" id=query></textarea>
+<select id=mode aria-label="Режим"><option value="">Авто</option><option value="ask: ">База знаний</option><option value="research: ">Веб-поиск</option><option value="review: ">Код</option><option value="security: ">Безопасность</option></select>
+<input type=text id=model placeholder="Модель по умолчанию" aria-label="Модель">
+<button type=submit>Отправить</button><button type=button id=job>В фон</button>
+</form><p id=answer></p></section>
+<h2>Сервисы и метрики</h2><pre id=health>Нажми «Состояние» для проверки.</pre>
+<h2>Задачи</h2><div id=jobs></div>
+<script src="/console.js"></script></html>
