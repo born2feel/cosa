@@ -84,6 +84,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def start():
+    try:
+        compose("up", "--no-build", "-d", timeout=600)
+        smoke()
+    except (Exception, KeyboardInterrupt):
+        print("Stopping only the staging project. Database volume retained.")
+        compose("down")
+        raise
+
+
 def main(action):
     require(sys.platform == "linux" and os.getuid() != 0, "run as unprivileged Linux user")
     require(action in ("install", "check", "down", "up"), "unknown action")
@@ -93,6 +103,7 @@ def main(action):
     run([*DOCKER, "compose", "version"])
     if action == "install":
         prepare()
+        (ROOT / "memory/schema.sql").chmod(0o644)
     require(ENV.is_file() and not ENV.is_symlink() and ENV.stat().st_mode & 0o077 == 0, "invalid stage config")
     compose("config", "--quiet")
     if action == "down":
@@ -101,13 +112,7 @@ def main(action):
     if action == "install":
         compose("build", "api", timeout=3600)
     if action in ("install", "up"):
-        try:
-            compose("up", "--no-build", "-d", timeout=600)
-            smoke()
-        except (Exception, KeyboardInterrupt):
-            print("Stopping only the staging project. Database volume retained.")
-            compose("down")
-            raise
+        start()
     else:
         smoke()
     compose("ps")
