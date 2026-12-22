@@ -26,6 +26,10 @@ def run(tmp):
     subprocess.run([pg / "initdb", "-D", data, "-U", "tester", "--pwfile", pw,
                     "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], check=True)
     pw.unlink()
+    # This test only uses TCP. Never create a socket in the host's shared directory.
+    if os.name == "posix":
+        with (data / "postgresql.conf").open("a", encoding="ascii") as config:
+            config.write("\nunix_socket_directories = ''\n")
     subprocess.run([pg / "pg_ctl", "-D", data, "-l", tmp / "server.log",
                     "-o", f"-h 127.0.0.1 -p {dbport}", "-w", "start"], check=True)
     try:
