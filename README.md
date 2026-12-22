@@ -1,91 +1,97 @@
 # COSA
 
-Персональный ассистент, который можно запустить на CPU. Telegram остаётся отдельным адаптером. Rust-сервер принимает запросы CLI и веб-панели, маршрутизирует обращения к модели и инструментам и управляет фоновыми задачами. Долговременная память хранится в PostgreSQL.
+**A self-hosted personal assistant for a CPU-only machine.** Talk to it from a terminal, a browser or a private Telegram chat. A Rust server routes each request to a local tool, a model in Ollama or an explicitly selected integration.
 
-**Статус** · локальный кандидат v0.4.0-rc.1. На рабочем VPS последней подтверждена установка Python Gateway v0.3-rc. Стенд отделён от рабочего Telegram. [MIT](LICENSE).
+COSA grew out of a slow Telegram bot. A single model response could take long enough to block even a status check. The native server gives generation one slot and keeps arithmetic, diagnostics and memory lookups available while that slot is busy.
 
-[План](ROADMAP.md) · [Стенд и откат](docs/STAGING.md) · [Замеры](docs/RESULTS.md) · [Безопасность](SECURITY.md) · [Архитектура](docs/ARCHITECTURE.md)
+**v0.4.0-rc.1** · [Quick start](#quick-start) · [Integrations](docs/SETUP.md) · [Architecture & API](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [MIT](LICENSE)
 
-## Попробовать без Telegram, GPU и базы данных
+## Quick start
 
-Понадобится актуальный стабильный Rust с Cargo и линкером. В отдельной сессии Bash из корня репозитория выполните
+Install stable Rust with Cargo and a system linker. The first build downloads crates. The demo itself runs offline, without a model, a database, credentials or a listening socket.
 
 ```bash
-cargo build --locked --workspace
+git clone https://github.com/born2feel/cosa.git
+cd cosa
+cargo run --locked -p cosa -- demo
+```
+
+The demo sends `137 × 249` through the same authenticated router used by the server. The calculator returns an exact integer. Standard output is JSON, and timing varies by machine.
+
+```json
+{"elapsed_ms":0,"output":"34113","request_id":1,"route":"calculator"}
+```
+
+![COSA showing the calculator result and a completed background job with Ollama and n8n offline](docs/console.png)
+
+## Run the local console
+
+Run this in a fresh Bash session from the repository root. The example uses OpenSSL to generate two temporary keys. Owner `42` is a local test identity. You only need a real Telegram ID when connecting the bot.
+
+```bash
+cargo build --locked -p cosa
 export TELEGRAM_ALLOWED_USER_ID=42
 export COSA_WEBHOOK_SECRET="$(openssl rand -hex 32)"
 export COSA_ADMIN_KEY="$(openssl rand -hex 32)"
 ./target/debug/cosa serve &
-pid=$!
-sleep 1
-./target/debug/cosa ask "137 × 249"
+server_pid=$!
+```
+
+Open [127.0.0.1:8100](http://127.0.0.1:8100/) and enter the value of `COSA_ADMIN_KEY`. In a private terminal you can display it with `printenv COSA_ADMIN_KEY`. Keep the key out of screenshots and logs. The console supports English and Russian. Use **Lock** to clear the session.
+
+Try the CLI in the same shell. All four commands below work with the optional services offline.
+
+```bash
+./target/debug/cosa ask 'calc: (3 + 5) / 2'
+printf 'tool: words one two three\n' | ./target/debug/cosa ask -
+./target/debug/cosa schedule 'monitor:' --delay 5
 ./target/debug/cosa metrics
-kill -TERM "$pid"
-wait "$pid"
 ```
 
-Ответ содержит `"route":"calculator"` и `"output":"34113"`. При запуске вручную оставьте сервер в первом терминале. Для CLI во втором нужны те же переменные. Для панели откройте [локальную консоль](http://127.0.0.1:8100/) и укажите ключ администратора. Данные возвращаются только с ключом. Для мобильного доступа используйте личный SSH-туннель, не открывайте входящий HTTP-порт.
+Use `./target/debug/cosa jobs` to inspect the result. To stop this test instance, run `kill -TERM "$server_pid"` followed by `wait "$server_pid"` in the original shell.
 
-## Режимы работы
+## Connect a model
 
-| Ввод | Действие |
-| --- | --- |
-| `привет`, `137 * 249`, `calc: (3+5)/2` | Локальный ответ. Только целые числа и деление без остатка |
-| `tool: words раз два три` | Пример доверенного плагина |
-| `monitor:` | Проверки Ollama, n8n и подключённой памяти |
-| `Что такое Rust?` | Запрос к основной модели Ollama |
-| `recall: проект` | Буквальный поиск в памяти пользователя |
-| `ask: проект` | Ответ модели по записям памяти |
-| `research: тема` | Поиск через SearXNG и синтез с источниками |
-| `review: код`, `security: код`, `audit: код` | Ревью, защитный анализ или последовательное выполнение обоих шагов |
-| `n8n: вопрос` | Явная передача во внешний workflow, если он настроен |
-
-Задачи администратора
+Start Ollama and check `ollama list`. Set `COSA_MODELS` to an installed model name **before starting the server**. For example, if `qwen3:4b` is already installed, restart COSA in the shell above with the same owner and keys.
 
 ```bash
-cosa schedule 'monitor:' --delay 5
-cosa remember 'Демо: любимый редактор RustRover'
-cosa jobs
-# Сверьте pending_save и подставьте фактический ID
-cosa approve 2
-cosa cancel 1
+export COSA_MODELS='qwen3:4b'
+./target/debug/cosa serve &
+server_pid=$!
 ```
 
-Используйте `target/debug/cosa`, если бинарник отсутствует в PATH. Не передавайте конфиденциальные данные через аргументы команд. Статус и действия доступны также в панели. Уведомления действуют при открытой вкладке. Отложенная задача выполняется однократно. Отмена доступна до старта.
+Then run `./target/debug/cosa ask 'Explain how a Rust iterator works.'` The default model name, `cosa:latest`, is a local alias. COSA ships no model weights and downloads none automatically.
 
-## Конфигурация
+## What runs where
 
-В [.env.example](.env.example) перечислены имена переменных. Rust API читает окружение процесса. Ключи должны различаться, длина 24–256 печатных ASCII-символов без пробелов. Генерируйте случайные значения независимо. Используйте отдельные файлы окружения с минимальным набором ключей для каждого сервиса.
+| Try this input | What happens | Required service |
+| --- | --- | --- |
+| `137 × 249` or `calc: (3+5)/2` | Checked integer arithmetic. Division must be exact. | Built in |
+| `tool: words one two three` | Count whitespace-separated words | Built in |
+| `monitor:` | Check service availability | Built in |
+| `recall: compiler` | Find saved notes by literal text | Memory + PostgreSQL |
+| `ask: compiler` | Answer from matching notes and show the evidence | Memory + Ollama |
+| `research: Rust iterators` | Search the web and summarize numbered sources | SearXNG + Ollama |
+| `review: fn main() {}` | Review source as text. `security:` focuses on hardening and `audit:` runs two passes. | Ollama |
+| `n8n: weekly summary` | Forward a request to a configured workflow | n8n |
 
-- Ollama доступна на 127.0.0.1:11434. Укажите уже установленную модель в COSA_MODELS. Список через запятую, первая по умолчанию. Для другого варианта используйте `cosa ask "вопрос" --model имя`.
-- Для Memory подготовьте отдельную пустую базу, выполните [schema.sql](memory/schema.sql) от её владельца, задайте DB_HOST, DB_PORT, DB_USER, DB_NAME, DB_PASSWORD, MEMORY_API_KEY и запустите `target/debug/cosa-memory`. Передайте этот же MEMORY_API_KEY процессу API. Существующие данные перед обновлением требуют отдельной проверки схемы.
-- Без COSA_EMBED_MODEL маршрут ask использует буквальный поиск. С заданной моделью он получает эмбеддинги запроса и фрагментов до 12 последних записей, выбирает до трёх по косинусному сходству. Модель эмбеддингов должна быть заранее установлена. Следите за RAM.
-- SearXNG должен разрешать JSON. Поисковая строка может попасть к внешним поисковым системам. n8n должен проверять X-COSA-Secret и возвращать поле output. Сценарий n8n настраивается отдельно, экспорт с учётными данными не входит в проект.
-- Импорт одной заметки Obsidian через `python ops/import_notes.py note.md`. Публичный GitHub через `python ops/import_notes.py README.md --github owner/repo`. Без --submit выполняется предварительная проверка. С --submit каждая часть становится заявкой, которую требуется просмотреть и подтвердить. Лимит 24 000 байтов.
+A plain question goes to Ollama. Each chat request stands alone. Use `ask:` to include saved context. The model has no shell or project write access.
 
-## Telegram
+## Operating limits
 
-Python 3.12, `python -m pip install -r requirements.txt`. Задайте TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_ID и COSA_WEBHOOK_SECRET. По умолчанию COSA_BACKEND=n8n. После приёмки COSA_BACKEND=native направляет запросы на 127.0.0.1:8100. Адаптер использует фиксированный порт, совместимый с конфигурацией API по умолчанию.
+- **One owner, one inference slot.** A competing model request receives HTTP 429. The Telegram adapter has its own worker and room for four waiting requests.
+- **Explicit writes.** `cosa remember -` proposes a note from standard input. Review `pending_save` in `cosa jobs` or the console before approving. External n8n workflows have their own permissions.
+- **In-memory jobs.** The scheduler retains up to 32 jobs. Restarting clears pending work, results and counters. Saved notes persist in PostgreSQL.
+- **Private network boundary.** Keep the APIs on loopback. Telegram, web search and configured workflows can send data outside the host. Read the [security model](SECURITY.md) before connecting them.
 
-Один токен обслуживает один процесс. Не запускайте `python gateway.py` одновременно с работающим systemd-сервисом. Команды /start, /status, /queue, /cancel, /model, /uptime и /metrics обслуживаются отдельно от генерации. В native доступна /calc с выражением. /status проверяет n8n и Ollama, состояние Rust проверяйте через CLI. /model отражает модель cosa:latest текущей конфигурации VPS.
+## Project guide
 
-## Проверки
+- [Setup](docs/SETUP.md) covers Telegram, model selection, PostgreSQL, note imports and n8n.
+- [Architecture and HTTP contracts](docs/ARCHITECTURE.md) explain routing, retries and access control.
+- [Development](CONTRIBUTING.md) covers checks and isolated integration tests.
+- [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md) track the release candidate.
+- [Staging and rollback](docs/STAGING.md) and [measurement notes](docs/RESULTS.md) are available in Russian.
 
-```bash
-python -m pip install -r requirements.txt
-python -B -m unittest -q
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
-cargo build --locked --workspace
-python -B -m unittest discover -s tests
-node --check native/web/console.js
-python ops/check_history.py
-python ops/advisories.py
-```
+## License
 
-Для реальной проверки PostgreSQL установите psycopg 3 с binary, задайте PG_BIN с путём к initdb и pg_ctl и запустите `python tests/postgres.py` от обычного пользователя. Временный кластер получает собственные пароль и каталог. Остальные HTTP-тесты используют локальные имитации.
-
-## Что ещё требует приёмки
-
-Реальные Ollama, SearXNG, n8n, мобильный браузер и восстановление резервных копий VPS. Не переключайте основной сервис по результатам одних локальных тестов. Теги стабильных выпусков не создавались.
+[MIT](LICENSE) © born2feel

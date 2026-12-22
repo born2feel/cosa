@@ -1,104 +1,27 @@
-# COSA · дорожная карта
+# COSA roadmap
 
-Статус установки на VPS по последнему отчёту владельца — Gateway v0.3-rc.
-Ветка разработки содержит Rust v0.4.0-rc.1, отдельные функции следующих этапов и стенд для приёмки.
-Статус в таблице относится к конкретной проверке, а не к обещанию релиза.
+The current milestone is a reproducible single-owner assistant on a CPU-only Linux host. The native server is a release candidate. The items below separate implemented behavior from checks that need a live deployment.
 
-### Глобальная цель
+## Available for testing
 
-Создание собственной AI-платформы с локальной языковой моделью, долговременной памятью, автономными агентами и собственным программным ядром на Rust. Проект одновременно является образовательной площадкой, основой профессионального портфолио и потенциальным коммерческим продуктом.
+- [x] Python Telegram adapter with bounded waiting, cancellation and independent command handling.
+- [x] Rust API, CLI, offline demo, built-in tools and an English and Russian console.
+- [x] Ollama model selection, explicit n8n forwarding and SearXNG research.
+- [x] PostgreSQL memory, literal recall, optional embedding ranking and reviewed imports.
+- [x] One-shot background tasks, limited retries and user approval for memory writes.
+- [x] Local HTTP tests, isolated PostgreSQL tests, staging scripts and history checks.
 
-**Обозначения:** 🟢 отмечено владельцем · 🟡 нужна повторная проверка.
+## Release checks
 
----
+- [ ] Verify the CI workflow and Docker staging procedure on a clean Linux host.
+- [ ] Exercise real Ollama, SearXNG and n8n connections with test data and separate credentials.
+- [ ] Verify Telegram commands during generation and after every SSH session closes. Compare the systemd process ID and restart count.
+- [ ] Measure cold and warm latency, queue wait and peak memory under comparable workloads.
+- [ ] Check the console on a physical phone over a private tunnel.
+- [ ] Restore a backup into an isolated database and verify the rollback steps.
 
-## 01. Infrastructure — базовая инфраструктура
+## Later work
 
-| Задача                              | Статус |
-| ----------------------------------- | ------ |
-| Аренда и настройка VPS              | 🟢     |
-| Ubuntu 24.04                        | 🟢     |
-| SSH и авторизация по ключам         | 🟢     |
-| Настройка UFW                       | 🟢     |
-| Docker                              | 🟢     |
-| PostgreSQL                          | 🟢     |
-| Ollama                              | 🟢     |
-| Qwen 3.5 9B                         | 🟢     |
-| n8n                                 | 🟢     |
-| SearXNG                             | 🟢     |
-| Open WebUI                          | 🟢     |
-| Внутренние сетевые прокси           | 🟢     |
-| Tailscale на iPhone                 | 🟢     |
-| Tailscale на Windows                | 🟡     |
-| Резервное копирование               | 🟢     |
-| Полноценная проверка восстановления | 🟡     |
+Evaluate persistent jobs with explicit recovery for uncertain writes, retrieval quality on larger note collections and repeat imports of edited documents. Keep the offline demo and basic tools independent of optional services.
 
-## 02. COSA v0.2 — функциональный ассистент
-
-| Задача                            | Статус |
-| --------------------------------- | ------ |
-| Telegram Gateway на Python        | 🟢     |
-| Неблокирующая обработка сообщений | 🟢     |
-| Независимая обработка команд      | 🟢     |
-| Ограниченная очередь запросов     | 🟢     |
-| AI Agent                          | 🟢     |
-| Интернет-поиск                    | 🟡     |
-| Калькулятор                       | 🟡     |
-| Краткосрочная память PostgreSQL   | 🟢     |
-| Собственный Memory Engine на Rust | 🟢     |
-| Инструмент Remember               | 🟢     |
-| Инструмент Recall                 | 🟢     |
-| Авторизация внутренних API        | 🟢     |
-| Автономная работа без SSH         | 🟡     |
-
-**Результат:** работающий персональный AI-ассистент с собственной долговременной памятью.
-
-
-## 03. Performance & Stability
-
-- [x] Выделить worker, ограничить очередь, добавить локальные приветствия и повторы безопасных ошибок Telegram.
-- [x] Добавить /model, /metrics, /uptime, измерение времени по этапам, прогрев и диагностику.
-- [x] Проверить ошибки интеграций и откат установщика на имитациях.
-- [x] Проверить короткий промпт и Keep Alive в копии n8n. Рабочий workflow не менялся.
-- [ ] Подтвердить поведение после отключения всех SSH-сессий и повторного запуска Ollama.
-- [ ] Проверить доступность памяти, поиск и инструменты на целевом стенде.
-- [ ] Выполнить повторные сопоставимые замеры, проверить восстановление резервных копий на изолированной машине.
-- [ ] После приёмки решить вопрос о теге v0.3.0. Рабочую копию нельзя перезаписывать старым установщиком.
-
-## 04. Native Rust Architecture
-
-| Этап | Реализация | Критерий |
-| --- | --- | --- |
-| alpha.1 | Cargo workspace и config | Проверка адресов, ролей и разрешённых моделей |
-| alpha.2 | client | Ограничения времени и размера JSON, запрет редиректов |
-| alpha.3 | core, router | Один слот инференса, отдельный путь для команд |
-| alpha.4 | gateway | Совместимый POST, права владельца, метрики, завершение процесса |
-| alpha.5 | tools, plugins | Точное целочисленное вычисление, реестр доверенных функций |
-| alpha.6 | memory | SQLx, PostgreSQL, авторизация, защита от повторных вставок |
-| alpha.7 | scheduler | Фоновые задачи, повторы, отмена и ручное подтверждение записи |
-| alpha.8 | CLI | Проверка запущенного сервера через HTTP |
-| beta | Telegram, CLI, web | Локальный контракт проверен, нужен сквозной запуск с реальными сервисами |
-| rc | Тесты и проверка зависимостей | Нужна приёмка на Linux и проверка под нагрузкой |
-| v0.4.0 | Выпуск | Только после прохождения критериев выше |
-
-## 05. Автономные агенты
-
-Реализованы ограниченные задания для исследования, анализа кода, проверки безопасности, мониторинга и базы знаний. Два прохода в audit передают результаты между ролями. Очередь ограничена, действия отражаются в журнале, запись в память требует подтверждения. Модели не предоставлены shell и доступ на запись к проекту.
-
-Осталось проверить длинные сессии, устойчивость к сбоям на VPS и восстановление незавершённых заданий после перезапуска. Сейчас очередь и журнал находятся в RAM. Записи после неопределённой ошибки нельзя автоматически повторять.
-
-## 06. Персональная экосистема
-
-Реализованы база знаний, выбор моделей, краткий RAG по найденным записям, опциональное ранжирование с локальными embeddings, импорт Markdown и TXT из Obsidian и публичных репозиториев GitHub, локальная адаптивная панель и уведомления в открытой вкладке.
-
-Осталось проверить качество поиска на материалах владельца, работу панели на телефоне, профиль нагрузки с двумя моделями и повторный импорт изменённых документов. Полноценного векторного индекса и синхронизации хранилищ пока нет.
-
-## 07. Подготовка выпуска
-
-- [x] Закрытый GitHub, MIT, Docker Compose, автоматизация тестовой установки, тесты и документация.
-- [x] Подготовить CI, проверку зависимостей и историю изменений.
-- [ ] Проверить реальные результаты CI и развёртывание, пройти ручное ревью и демонстрацию.
-- [ ] Согласовать с владельцем выпуск и доступ. Репозиторий остаётся приватным.
-- [ ] Только после отдельного решения о доступе привлечь тестировщиков, собрать обратную связь и оценить спрос.
-
-Порядок приёмки и ограничения описаны в [README](README.md) и [инструкции стенда](docs/STAGING.md).
+See the [staging procedure](docs/STAGING.md) and [measurement notes](docs/RESULTS.md) for the original Russian operations guides.

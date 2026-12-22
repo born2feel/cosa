@@ -1,14 +1,21 @@
-# Изменения
+# Changelog
 
-## Native — кандидат 0.4.0-rc.1
+## Unreleased
 
-- Добавлены Cargo workspace, клиент Ollama, маршрутизация, единая точка входа и CLI.
-- Memory 0.2.0 получила воспроизводимую схему и защиту от параллельных повторов сохранения.
-- Добавлены ограниченные задания, анализ кода, диагностика, поиск с источниками и ручное подтверждение записей.
-- Доступны экспериментальные функции следующего этапа — ранжирование через embeddings, импорт отдельных документов и мобильная веб-панель.
-- Добавлены проверка зависимостей, тестовый Compose и сценарий остановки без удаления тома.
+- Added `cosa demo` for an authenticated in-memory calculation with no setup. The CLI accepts standard input for questions, schedules and proposed notes.
+- Added an English and Russian console with service status, process counters, a session lock and job controls. Chat and evidence prompts now follow the language of the question.
+- Updated Telegram diagnostics to check the selected backend, configured loopback endpoints and primary model.
+- Replaced sequential job IDs with random IDs that JavaScript can represent exactly. Stale approval requests are unlikely to match new jobs after restart.
+- Isolated PostgreSQL test sockets and expanded CLI, authorization and adapter tests.
 
-## Telegram — 0.3-rc
+## Native 0.4.0-rc.1
 
-- Добавлены прогрев, локальное приветствие и метрики по этапам. Обработчик команд остаётся доступен во время генерации.
-- Дополнительно в текущем дереве проверяется получатель приватного чата и доступен выбор нативного маршрута. Эти изменения ещё не переключали рабочий Telegram.
+- Introduced the Rust workspace, HTTP API, CLI, Ollama client, routing and a single inference slot.
+- Added checked integer arithmetic, compiled plugins, health checks, background jobs and approval-based memory writes.
+- Added a PostgreSQL schema and duplicate-write handling to Memory 0.2.0.
+- Introduced experimental retrieval, document imports, web research, code review and a local console.
+- Added Docker staging, dependency checks and a shutdown procedure that retains the test database volume.
+
+## Telegram 0.3-rc
+
+- Added model warmup, local greetings and per-stage latency metrics. Command handling remains available during generation.
