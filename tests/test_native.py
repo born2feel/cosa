@@ -121,6 +121,10 @@ class Native(unittest.TestCase):
         self.call(path, admin=True, expected=401)
         self.assertEqual(self.call(path, admin=False), {"status": "ok"})
 
+    def test_local_greetings(self):
+        self.assertEqual(self.ask("Hello!")["output"], "Hello! How can I help?")
+        self.assertEqual(self.ask("Привет!")["output"], "Привет! Чем могу помочь?")
+
     def test_agents(self):
         for query, route in [("review: fn a(){}", "review"), ("security: snippet", "security"),
                              ("research: facts", "research"), ("ask: example", "knowledge"),
