@@ -94,14 +94,52 @@ async fn decide(State(a): State<App>, Json(t): Json<Decision>) -> Response {
     reply(a.jobs.decide(t.id, t.approve).map(|_| json!({"ok":true})))
 }
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AdminQuery {
     message: String,
     model: Option<String>,
 }
 
+async fn admin_ask(State(app): State<App>, Json(query): Json<AdminQuery>) -> Response {
+    reply(app.core.ask(&query.message, query.model.as_deref()).await)
+}
+
+async fn console() -> impl IntoResponse {
+    const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
+    (
+        [
+            ("content-security-policy", POLICY),
+            ("referrer-policy", "no-referrer"),
+            ("cache-control", "no-store"),
+        ],
+        axum::response::Html(include_str!("../web/index.html")),
+    )
+}
+async fn javascript() -> impl IntoResponse {
+    (
+        [
+            ("content-type", "text/javascript; charset=utf-8"),
+            ("cache-control", "no-cache"),
+        ],
+        include_str!("../web/console.js"),
+    )
+}
+async fn stylesheet() -> impl IntoResponse {
+    (
+        [
+            ("content-type", "text/css; charset=utf-8"),
+            ("cache-control", "no-cache"),
+        ],
+        include_str!("../web/console.css"),
+    )
+}
+
 pub fn routes(app: App) -> Router {
     Router::new()
-        .route("/webhook/cosa-telegram", post(ask).get(||async{Json(json!({"status":"ok"}))}))
+        .route(
+            "/webhook/cosa-telegram",
+            post(ask).get(|| async { Json(json!({"status":"ok"})) }),
+        )
         .route(
             "/metrics",
             get(|State(a): State<App>| async move { Json(a.core.metrics()) }),
@@ -115,15 +153,12 @@ pub fn routes(app: App) -> Router {
             get(|State(a): State<App>| async move { Json(a.jobs.list()) }).post(submit),
         )
         .route("/decide", post(decide))
-        .route("/ask", post(|State(a):State<App>,Json(q):Json<AdminQuery>|async move{
-            reply(a.core.ask(&q.message,q.model.as_deref()).await)
-        }))
+        .route("/ask", post(admin_ask))
         .layer(DefaultBodyLimit::max(32768))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize))
-        .route("/", get(||async{(
-         [("content-security-policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"),("referrer-policy","no-referrer")],
-         axum::response::Html(include_str!("../web/index.html")))}))
-        .route("/console.js",get(||async{([("content-type","text/javascript; charset=utf-8")],include_str!("../web/console.js"))}))
+        .route("/", get(console))
+        .route("/console.js", get(javascript))
+        .route("/console.css", get(stylesheet))
         .with_state(app)
 }
 async fn stop() {

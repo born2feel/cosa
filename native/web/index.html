@@ -1,23 +1,76 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>COSA · Console</title>
-<style>
-:root{color-scheme:dark;font:16px system-ui;background:#0d141b;color:#ecf4fa}body{margin:auto;max-width:800px;padding:5vw}
-header,nav,form{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}header{justify-content:space-between}
-h1{letter-spacing:.12em}small{color:#8ab4bc}input,select,button,textarea{font:inherit;border-radius:9px;border:1px solid #334350;color:inherit;background:#18232e;padding:.8em;box-sizing:border-box;max-width:100%}
-button{cursor:pointer}button:hover,button:focus-visible{border-color:#7de1c8}button[type=submit]{background:#7de1c8;color:#101c20;font-weight:600}
-section{border-top:1px solid #344451;margin:1.5rem 0;padding:1.25rem 0}textarea{width:100%;resize:vertical}pre,p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}#notice{color:#7de1c8}
-</style>
-<header><h1>COSA</h1><small>Локальная консоль</small></header>
-<nav><input type=password id=key autocomplete=off placeholder="Ключ администратора" aria-label="Ключ администратора">
-<button id=refresh>Состояние</button><label><input type=checkbox id=notify> Следить за задачами</label></nav>
-<p role=status id=notice>Ключ хранится только в открытой вкладке.</p>
-<section><form id=ask>
-<textarea required maxlength=4000 rows=4 placeholder="Например, 137 × 249" aria-label="Запрос" id=query></textarea>
-<select id=mode aria-label="Режим"><option value="">Авто</option><option value="ask: ">База знаний</option><option value="research: ">Веб-поиск</option><option value="review: ">Код</option><option value="security: ">Безопасность</option></select>
-<input type=text id=model placeholder="Модель по умолчанию" aria-label="Модель">
-<button type=submit>Отправить</button><button type=button id=job>В фон</button>
-</form><p id=answer></p></section>
-<h2>Сервисы и метрики</h2><pre id=health>Нажми «Состояние» для проверки.</pre>
-<h2>Задачи</h2><div id=jobs></div>
-<script src="/console.js"></script></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>COSA · Local console</title>
+  <link rel="stylesheet" href="/console.css">
+  <script defer src="/console.js"></script>
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+    <path d="M28 9 16 2 4 9v14l12 7 12-7M22 13l-6-3.5-6 3.5v6l6 3.5 6-3.5"/>
+  </svg>
+  <h1>COSA</h1><span class="sub" data-label="console"></span>
+  <button id="language" type="button"></button>
+  <button hidden id="lock" data-label="lock"></button>
+</header>
+<main>
+  <form id="login" class="panel">
+    <h2 data-label="connect"></h2>
+    <p data-label="session"></p>
+    <label for="key">COSA_ADMIN_KEY</label>
+    <input type="password" id="key" autocomplete="off" required maxlength="256" spellcheck="false">
+    <button class="primary" data-label="connect"></button>
+    <p id="error" role="alert"></p>
+  </form>
+  <noscript>JavaScript is required for this console. The COSA CLI works without it.</noscript>
+  <div id="workspace" hidden>
+    <div class="columns">
+      <section class="panel">
+        <form id="ask">
+          <div class="row">
+            <h2><label for="query" data-label="prompt"></label></h2>
+            <select id="mode" data-aria="mode">
+              <option value="" data-label="auto"></option>
+              <option value="ask: " data-label="knowledge"></option>
+              <option value="research: " data-label="research"></option>
+              <option value="review: " data-label="review"></option>
+              <option value="security: " data-label="security"></option>
+            </select>
+          </div>
+          <textarea required maxlength="4000" rows="3" id="query" data-placeholder="example"></textarea>
+          <div class="row controls">
+            <input type="text" id="model" data-placeholder="model" data-aria="model" autocomplete="off" spellcheck="false">
+            <button type="button" id="job" data-label="queue"></button>
+            <button class="primary" id="send" data-label="run"></button>
+          </div>
+        </form>
+        <div class="result" aria-live="polite">
+          <div class="row"><h2 data-label="response"></h2><samp id="route"></samp></div>
+          <p id="answer"></p>
+        </div>
+      </section>
+      <aside class="panel">
+        <div class="row">
+          <h2 data-label="services"></h2>
+          <button id="refresh" data-label="refresh"></button>
+        </div>
+        <dl id="health"></dl>
+        <h2 data-label="activity"></h2>
+        <dl id="metrics"></dl>
+      </aside>
+    </div>
+    <section class="panel tasks">
+      <div class="row">
+        <h2 data-label="jobs"></h2>
+        <label><input type="checkbox" id="notify"> <span data-label="watch"></span></label>
+      </div>
+      <div id="jobs"></div>
+    </section>
+    <p id="notice" role="status"></p>
+  </div>
+</main>
+</body>
+</html>

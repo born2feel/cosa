@@ -121,6 +121,19 @@ class Native(unittest.TestCase):
         self.call(path, admin=True, expected=401)
         self.assertEqual(self.call(path, admin=False), {"status": "ok"})
 
+    def test_console_serves_only_static_assets_without_a_key(self):
+        for path, kind in [("/", "text/html"), ("/console.js", "text/javascript"), ("/console.css", "text/css")]:
+            with HTTP.open(self.base + path, timeout=5) as response:
+                self.assertEqual(response.headers.get_content_type(), kind)
+                body = response.read().decode()
+                for key in (self.admin, self.secret, self.env["MEMORY_API_KEY"]):
+                    self.assertNotIn(key, body)
+                if path == "/":
+                    self.assertNotIn("unsafe-inline", response.headers["Content-Security-Policy"])
+        self.call("/ask", {"message": "hello"}, admin=None, expected=401)
+        self.call("/ask", {"message": "hello", "user_id": "42"}, expected=422)
+        self.assertEqual(self.call("/ask", {"message": "2+3"})["output"], "5")
+
     def test_local_greetings(self):
         self.assertEqual(self.ask("Hello!")["output"], "Hello! How can I help?")
         self.assertEqual(self.ask("Привет!")["output"], "Привет! Чем могу помочь?")
