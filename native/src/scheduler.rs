@@ -26,7 +26,6 @@ struct Job {
 }
 #[derive(Default)]
 struct State {
-    next: u64,
     items: VecDeque<Job>,
     events: VecDeque<Value>,
 }
@@ -49,6 +48,14 @@ impl Scheduler {
             return Err("workflow not available for jobs");
         }
         let mut s = self.0.lock().unwrap();
+        // A decision from an old tab must not target the first job after a restart.
+        // Limit IDs to the integers represented exactly by JSON clients in JavaScript.
+        let id = loop {
+            let value = getrandom::u64().map_err(|_| "randomness unavailable")? >> 11;
+            if value != 0 && !s.items.iter().any(|j| j.id == value) {
+                break value;
+            }
+        };
         if s.items.len() >= 32 {
             let i = s
                 .items
@@ -57,8 +64,7 @@ impl Scheduler {
                 .ok_or("queue full")?;
             s.items.remove(i);
         }
-        s.next += 1;
-        let id = s.next;
+
         let status = if save { "pending" } else { "queued" };
         let task = if save {
             Task::Save(text.into())
@@ -90,10 +96,20 @@ impl Scheduler {
     }
     pub fn list(&self) -> Value {
         let s = self.0.lock().unwrap();
-        let jobs:Vec<_>=s.items.iter().map(|j|{
-   let pending=match &j.task{Task::Save(v) if j.status=="pending"=>Some(v),_=>None};
-   json!({"id":j.id,"status":j.status,"attempts":j.attempts,"output":j.output,"pending_save":pending})
-  }).collect();
+        let jobs: Vec<_> = s
+            .items
+            .iter()
+            .map(|j| {
+                let pending = match &j.task {
+                    Task::Save(v) if j.status == "pending" => Some(v),
+                    _ => None,
+                };
+                json!({
+                    "id": j.id, "status": j.status, "attempts": j.attempts,
+                    "output": j.output, "pending_save": pending
+                })
+            })
+            .collect();
         json!({"jobs":jobs,"events":s.events})
     }
     pub async fn tick(&self, core: &Core) {
@@ -152,4 +168,15 @@ fn permissions_and_capacity() {
     q.decide(id, false).unwrap();
     assert!(q.submit("hello", 0, false).is_ok());
     assert!(q.submit("n8n: hello", 0, false).is_err());
+}
+
+#[test]
+fn stale_approval_does_not_authorize_another_write() {
+    let old = Scheduler::default().submit("old", 0, true).unwrap();
+    let fresh = Scheduler::default();
+    let id = fresh.submit("different", 0, true).unwrap();
+    assert!((1..(1 << 53)).contains(&id));
+    assert_eq!(fresh.decide(old, true), Err("no task"));
+    assert_eq!(fresh.list()["jobs"][0]["status"], "pending");
+    fresh.decide(id, true).unwrap();
 }
