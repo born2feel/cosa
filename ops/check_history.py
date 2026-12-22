@@ -1,4 +1,5 @@
 """Offline checks. Report blob, path and rule only. No file contents."""
+import hashlib
 import re
 import subprocess
 import sys
@@ -14,6 +15,12 @@ RULES = {
     "credential assignment": rb"""(?i)(?:api[_-]?key|password|webhook_secret|bot_token)\s*[:=]\s*['"][\w./+-]{18,}['"]""",
 }
 FORBIDDEN = {".zip", ".key", ".pem", ".dump", ".gpg", ".sqlite", ".bak", ".tar", ".log"}
+
+
+# Reviewed capture from an isolated demo. Any replacement must be reviewed again.
+REVIEWED_IMAGES = {
+    "docs/console.png": "dac93cf7030cc77a7e83ba1784e16f7e6f50b0bb2f3b1ddb595fc985b1fe2e31",
+}
 
 
 def git(*args):
@@ -33,7 +40,7 @@ def main():
         flags = [label for label, rx in RULES.items() if re.search(rx, content)]
         if name.suffix in FORBIDDEN or (name.name.startswith(".env") and name.name != ".env.example"):
             flags.append("forbidden file")
-        if b"\0" in content:
+        if b"\0" in content and REVIEWED_IMAGES.get(str(name)) != hashlib.sha256(content).hexdigest():
             flags.append("binary")
         for ip in re.findall(rb"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", content):
             if ip not in (b"127.0.0.1", b"0.0.0.0"):
