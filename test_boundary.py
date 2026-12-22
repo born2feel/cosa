@@ -25,3 +25,27 @@ class BoundaryTests(unittest.TestCase):
 
     def test_escaped_surrogate_is_safe(self):
         self.assertEqual(list(gateway.split_text("x\ud800")), ["x�"])
+
+    def test_native_status_uses_the_same_listener_as_ask(self):
+        api = gateway.Api("dummy", "mock", "native", listen="[::1]:18100",
+                          ollama="127.0.0.1:12345", model="small")
+        models = {"models": [{"name": "small:latest", "context_length": 4096}]}
+        with patch.object(gateway, "request_json",
+                          side_effect=[{"status": "ok"}, models, models, {"output": "ok"}]) as http:
+            self.assertIn("Rust API: доступен", api.status())
+            self.assertIn("small:latest в RAM", api.model())
+            self.assertEqual(api.ask("test", 42), "ok")
+        check, tags, ps, ask = http.call_args_list
+        self.assertEqual(check.args[1], "http://[::1]:18100/webhook/cosa-telegram")
+        self.assertEqual(check.args[1], ask.args[1])
+        self.assertEqual(check.kwargs["headers"], {"X-COSA-Secret": "mock"})
+        self.assertEqual(tags.args[1], "http://127.0.0.1:12345/api/tags")
+        self.assertEqual(ps.args[1], "http://127.0.0.1:12345/api/ps")
+        self.assertFalse(tags.kwargs.get("headers"))
+        self.assertFalse(ps.kwargs.get("headers"))
+
+    def test_only_local_numeric_endpoints(self):
+        for addr in ("0.0.0.0:8100", "[::]:8100", "example.org:8100",
+                     "127.0.0.1:0", "127.0.0.1:8100/path", "127.0.0.1:65536"):
+            with self.subTest(addr=addr), self.assertRaises(ValueError):
+                gateway.Api("dummy", "mock", "native", listen=addr)

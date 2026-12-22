@@ -1,4 +1,5 @@
 """COSA Telegram Gateway."""
+import ipaddress
 import logging
 import random
 import socket
@@ -117,8 +118,28 @@ def request_json(method, url, timeout, *, local=False, **kwargs):
         raise RemoteError("некорректный JSON") from None
 
 
+def local_endpoint(address):
+    """Accept the same numeric loopback IP:port syntax as the Rust service."""
+    host, _, port = address.rpartition(":")
+    if not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError("invalid port")
+    bracketed = host.startswith("[") and host.endswith("]")
+    ip = ipaddress.ip_address(host[1:-1] if bracketed else host)
+    if not ip.is_loopback or (ip.version == 6) != bracketed or "%" in host:
+        raise ValueError("expected loopback IP")
+    return f"http://{host}:{int(port)}"
+
+
 class Api:
-    def __init__(self, token, secret, backend="n8n"):
+    def __init__(self, token, secret, backend="n8n", *, listen="127.0.0.1:8100",
+                 ollama="127.0.0.1:11434", model="cosa:latest"):
+        self.native_url = local_endpoint(listen) + "/webhook/cosa-telegram"
+        self.ollama_url = local_endpoint(ollama)
+        self.model_name = model.strip()
+        if not self.model_name or len(self.model_name) > 128 or not all(
+            c.isascii() and (c.isalnum() or c in "-_:/.") for c in self.model_name
+        ):
+            raise ValueError("invalid primary model")
         self.backend = backend
         self.telegram_url = f"https://api.telegram.org/bot{token}"
         self.secret = secret
@@ -172,7 +193,7 @@ class Api:
 
     def ask(self, message, user_id):
         data = request_json(
-            "POST", WEBHOOK_URL if self.backend == "n8n" else "http://127.0.0.1:8100/webhook/cosa-telegram",
+            "POST", WEBHOOK_URL if self.backend == "n8n" else self.native_url,
             AI_TIMEOUT, local=True,
             headers={"X-COSA-Secret": self.secret},
             json={"message": message, "user_id": str(user_id)},
@@ -183,24 +204,28 @@ class Api:
         return output
 
     def model(self):
-        data = request_json("GET", "http://127.0.0.1:11434/api/ps", HEALTH_TIMEOUT, local=True)
+        data = request_json("GET", self.ollama_url + "/api/ps", HEALTH_TIMEOUT, local=True)
         models = data.get("models") if isinstance(data, dict) else None
         if not isinstance(models, list):
             raise RemoteError("некорректный ответ")
+        expected = self.model_name
+        if ":" not in expected.rsplit("/", 1)[-1]:
+            expected += ":latest"
         for model in models:
-            if isinstance(model, dict) and model.get("name") == "cosa:latest":
+            if isinstance(model, dict) and model.get("name") in (expected, self.model_name):
                 size = model.get("context_length")
-                return "cosa:latest в RAM" + (f", контекст {size}" if type(size) is int else "")
-        return "cosa:latest не загружена"
+                return f"{expected} в RAM" + (f", контекст {size}" if type(size) is int else "")
+        return f"{expected} не загружена"
 
     def status(self):
         lines = ["COSA Gateway: онлайн", f"Маршрут: {self.backend}"]
-        for label, url, field, expected in (
-            ("n8n", f"{N8N_URL}/healthz", "status", str),
-            ("Ollama", OLLAMA_URL, "models", list),
-        ):
+        backend = ("n8n", f"{N8N_URL}/healthz", {})
+        if self.backend == "native":
+            backend = ("Rust API", self.native_url, {"X-COSA-Secret": self.secret})
+        for label, url, headers in (backend, ("Ollama", self.ollama_url + "/api/tags", {})):
+            field, expected = ("models", list) if label == "Ollama" else ("status", str)
             try:
-                data = request_json("GET", url, HEALTH_TIMEOUT, local=True)
+                data = request_json("GET", url, HEALTH_TIMEOUT, local=True, headers=headers)
                 value = data.get(field) if isinstance(data, dict) else None
                 if not isinstance(value, expected) or (field == "status" and value != "ok"):
                     raise RemoteError("неожиданный ответ")
@@ -393,6 +418,8 @@ class Gateway:
     def handle_command(self, chat_id, command):
         if command in ("/start", "/help"):
             text = "COSA\n\nОтправь текст для AI.\n/status — сервисы\n/queue — очередь\n/cancel — очистить ожидающие\n/metrics — статистика\n/model — модель\n/uptime — время работы Gateway"
+            if self.api.backend == "native":
+                text += "\n/calc — целочисленное выражение"
         elif command == "/metrics":
             text = self.metrics.report()
         elif command == "/model":
@@ -501,7 +528,14 @@ def main():
     if backend not in {"n8n", "native"}:
         log.error("Expected COSA_BACKEND=n8n or native")
         return 1
-    gateway = Gateway(Api(token, secret, backend), allowed_user)
+    try:
+        api = Api(token, secret, backend, listen=os.getenv("COSA_LISTEN", "127.0.0.1:8100"),
+                  ollama=os.getenv("COSA_OLLAMA", "127.0.0.1:11434"),
+                  model=os.getenv("COSA_MODELS", "cosa:latest").split(",")[0])
+    except ValueError:
+        log.error("Check COSA_LISTEN, COSA_OLLAMA and COSA_MODELS")
+        return 1
+    gateway = Gateway(api, allowed_user)
     log.info("COSA Telegram Gateway v0.3-rc started")
     gateway.start()
     try:

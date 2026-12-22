@@ -101,7 +101,7 @@ struct AdminQuery {
 
 pub fn routes(app: App) -> Router {
     Router::new()
-        .route("/webhook/cosa-telegram", post(ask))
+        .route("/webhook/cosa-telegram", post(ask).get(||async{Json(json!({"status":"ok"}))}))
         .route(
             "/metrics",
             get(|State(a): State<App>| async move { Json(a.core.metrics()) }),

@@ -115,6 +115,12 @@ class Native(unittest.TestCase):
         self.ask("hello", model="bad", expected=422)
         self.ask("x" * 40000, expected=413)
 
+    def test_telegram_readiness_is_scoped(self):
+        path = "/webhook/cosa-telegram"
+        self.call(path, admin=None, expected=401)
+        self.call(path, admin=True, expected=401)
+        self.assertEqual(self.call(path, admin=False), {"status": "ok"})
+
     def test_agents(self):
         for query, route in [("review: fn a(){}", "review"), ("security: snippet", "security"),
                              ("research: facts", "research"), ("ask: example", "knowledge"),
