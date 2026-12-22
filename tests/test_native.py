@@ -17,6 +17,14 @@ HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 BIN = Path("target/debug") / ("cosa.exe" if os.name == "nt" else "cosa")
 
 
+class OfflineDemo(unittest.TestCase):
+    def test_demo_ignores_live_settings_and_needs_no_listener(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("COSA_", "TELEGRAM_"))}
+        env["COSA_LISTEN"] = "invalid"
+        result = json.loads(subprocess.check_output([BIN, "demo"], env=env, timeout=10))
+        self.assertEqual((result["route"], result["output"]), ("calculator", "34113"))
+
+
 class Peer(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -129,6 +137,10 @@ class Native(unittest.TestCase):
     def test_cli(self):
         result = subprocess.check_output([BIN, "ask", "2+3"], env=self.env)
         self.assertEqual(json.loads(result)["output"], "5")
+
+    def test_cli_stdin(self):
+        response = subprocess.check_output([BIN, "ask", "-"], input=b"tool: words one two\n", env=self.env)
+        self.assertEqual(json.loads(response)["output"], "2")
 
     def test_approval(self):
         task = self.call("/jobs", {"message": "sample", "save": True})

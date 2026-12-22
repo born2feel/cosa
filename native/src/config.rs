@@ -19,7 +19,7 @@ impl Config {
     pub fn load() -> Result<Self> {
         Self::read(|key| env::var(key).ok())
     }
-    fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
+    pub(crate) fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
         let endpoint = |name: &str, default: &str| -> Result<SocketAddr> {
             let addr: SocketAddr = get(name)
                 .unwrap_or_else(|| default.to_string())
