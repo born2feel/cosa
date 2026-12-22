@@ -1,25 +1,32 @@
-# Модель угроз и проверка выпуска
+# Security policy
 
-COSA рассчитана на одного владельца и доверенный хост. Доступ к машине, Docker, файловой системе или окружению процессов даёт возможность читать секреты. Это не общедоступный многопользовательский сервис.
+COSA is a single-owner application for a trusted host. Keep its APIs on loopback. Publishing the source code does not require publishing a service endpoint.
 
-| Граница | Полномочия |
+## Reporting a vulnerability
+
+Use GitHub's private vulnerability reporting option in the repository's **Security** tab if available. Otherwise, request a private contact channel from the maintainer without disclosing the issue. Include the affected revision, expected behavior and a minimal example with synthetic data. Never post access tokens, private notes, workflow exports, environment files or unredacted logs.
+
+## Trust boundaries
+
+| Credential or input | Scope |
 | --- | --- |
-| Telegram | Только разрешённый отправитель и совпадающий личный чат. Команды ОС недоступны |
-| X-COSA-Secret | POST webhook с проверкой user_id. Может вызвать настроенные инструменты и внешний n8n |
-| X-COSA-Admin | Метрики, диагностика, панель, задачи, подтверждение записи. Ключ не хранится в localStorage |
-| X-COSA-Memory-Key | Доверенный сервисный ключ ко всей базе. user_id задаётся сервером API, отдельно Memory доверяет вызывающему сервису |
-| Внешний текст, документы и ответы модели | Недоверенные данные. Текст не исполняется как код, динамическая загрузка плагинов отсутствует |
+| Telegram bot token | Controls the bot. The adapter accepts the configured sender in the matching private chat. |
+| `X-COSA-Secret` | Checks native readiness and submits requests for the owner. Can access owner data and invoke configured workflows. |
+| `X-COSA-Admin` | Grants console access, diagnostics, queries, job results, scheduling and memory approvals. |
+| `X-COSA-Memory-Key` | Grants service-wide access to Memory, including edits and deletes across owners. |
+| Imported text, web pages and model output | Untrusted content. Review it before acting on it or approving storage. |
 
-Для каждой роли нужен отдельный высокоэнтропийный ключ. Используйте локальные файлы окружения с правами 0600. Не храните ключи в скриптах, аргументах CLI, снимках экрана и логах. При утечке сначала отзовите ключ и замените его в зависимых сервисах. Очистка файла сама по себе не удаляет секрет из истории или сторонних клонов.
+Use independent, randomly generated keys. Give each process only the credentials it needs. Restrict access to environment files, databases, logs and backups. A host administrator or anyone with equivalent access can inspect process secrets. Keep the Docker socket out of the application.
 
-Веб-интерфейс отдаёт публично только оболочку на loopback. Ключ вводится во вкладке, данные требуют заголовка. Используйте только доверенный локальный адрес или SSH-туннель. Не публикуйте сервисы через reverse proxy без дополнительной аутентификации и TLS. Не давайте приложению доступ к Docker socket.
+The browser sends the admin key as a header and keeps it in tab memory. Use a trusted local address or a private SSH tunnel. Lock the console before leaving a shared screen. The UI displays model responses and notes as text. Plugins are compiled into the application and run with its privileges.
 
-Данные в PostgreSQL и резервных копиях требуют защиты на диске. Импорт проверяет распространённые маркеры секретов, но оператор должен прочитать каждый фрагмент. Не подтверждайте неизвестные записи. n8n имеет свою политику действий и может записывать данные независимо от очереди Rust. Для тестового окружения он отключён. Плагины компилируются в процесс и требуют ревью исходников.
+Telegram sends messages through Telegram infrastructure. Web search may send queries to external providers. A connected n8n workflow can export data or perform writes independently of Rust job approvals. Review its credentials, execution history and outgoing connections.
 
-## Проверка перед публикацией
+## Before sharing a repository
 
-1. Изучить git status, git diff --cached, список путей и авторов, исключить выгрузки workflow и пользовательские данные.
-2. Запустить python ops/check_history.py на полной истории. Детектор проверяет типичные шаблоны и не гарантирует отсутствие всех секретов.
-3. Запустить python ops/advisories.py. В OSV передаются только имена и версии реестровых пакетов. Получить отдельную оценку базовых образов, конфигурации VPS и реального n8n перед публикацией.
-4. Повторить тесты, проверку 401/403, отрицательные сценарии и восстановление на изолированной копии.
-5. Публиковать только с согласия владельца. Сообщать о проблемах приватно с обезличенным примером.
+1. Review tracked paths, staged changes, authors and commit metadata. Exclude private notes, exports, backups, screenshots containing personal data and real configuration files.
+2. Run `python ops/check_history.py` from a full clone with all relevant refs. The checker uses patterns and a digest for the reviewed console screenshot. It cannot detect every secret or inspect forks, external logs and unpublished refs.
+3. Run `python ops/advisories.py`. This sends registry names, package names and pinned versions to OSV. Check container images and host configuration separately.
+4. Run the [tests](CONTRIBUTING.md) with synthetic data and verify backup restoration on an isolated host before relying on a deployment.
+
+If a secret leaks, revoke or rotate it immediately, update its consumers and inspect access logs. A new commit that removes the value still leaves earlier copies in history. Coordinate any necessary history cleanup with the repository owner.
