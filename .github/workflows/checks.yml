@@ -29,6 +29,8 @@ jobs:
       - run: node --check native/web/console.js
       - name: Smoke test isolated Docker services and PostgreSQL
         run: python -I -B ops/stage.py install
+      - name: Restore a synthetic PostgreSQL backup
+        run: python -I -B ops/stage.py restore-test
       - name: Stop isolated containers
         if: always() && hashFiles('.env.stage') != ''
         run: python -I -B ops/stage.py down

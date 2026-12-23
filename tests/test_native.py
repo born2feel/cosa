@@ -30,6 +30,12 @@ class Peer(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path in ("/api/tags", "/healthz", "/health") and self.server.health_barrier:
+            try:
+                self.server.health_barrier.wait(timeout=2.5)
+            except threading.BrokenBarrierError:
+                self.answer({"status": "failed"})
+                return
         if self.path.startswith("/search?"):
             self.answer({"results": [{"url": "https://example.org", "content": "source"}]})
         elif self.path == "/memories/42":
@@ -42,13 +48,18 @@ class Peer(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/memories":
+            if data["content"] == "invalid confirmation":
+                self.answer({"id": 7, "status": "error"})
+                return
             self.server.saved.append(data)
             self.answer({"id": 7, "status": "saved"})
         elif self.path == "/api/chat":
             if data["messages"][-1]["content"] == "hold":
                 self.server.started.set()
                 self.server.release.wait(8)
-            self.answer({"message": {"content": "reply"}, "done": True})
+            content = ("x" * 1048576 if data["messages"][-1]["content"] == "oversized"
+                       else "reply")
+            self.answer({"message": {"content": content}, "done": True})
         elif self.path == "/api/embed":
             self.answer({"embeddings": [[1.0, 0.5] for _ in data["input"]]})
         else:
@@ -65,6 +76,7 @@ class Native(unittest.TestCase):
     def setUpClass(cls):
         cls.peer = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Peer)
         cls.peer.saved = []
+        cls.peer.health_barrier = None
         cls.peer.release, cls.peer.started = threading.Event(), threading.Event()
         threading.Thread(target=cls.peer.serve_forever, daemon=True).start()
         cls.addClassCleanup(cls.peer.server_close)
@@ -144,6 +156,28 @@ class Native(unittest.TestCase):
                              ("audit: example", "audit"), ("tool: words two words", "words"), ("monitor:", "monitor"), ("recall: example", "recall"), ("n8n: test", "workflow")]:
             self.assertEqual(self.ask(query, model="b")["route"], route)
         self.assertTrue(all(self.call("/health").values()))
+
+    def test_health_probes_run_concurrently(self):
+        self.peer.health_barrier = threading.Barrier(3)
+        try:
+            self.assertTrue(all(self.call("/health").values()))
+        finally:
+            self.peer.health_barrier = None
+
+    def test_oversized_upstream_is_bad_gateway(self):
+        self.ask("oversized", expected=502)
+        self.assertEqual(self.ask("2+3")["output"], "5")
+
+    def test_unconfirmed_save_is_not_reported_as_done(self):
+        task = self.call("/jobs", {"message": "invalid confirmation", "save": True})
+        self.call("/decide", dict(task, approve=True))
+        for _ in range(50):
+            job = next(j for j in self.call("/jobs")["jobs"] if j["id"] == task["id"])
+            if job["status"] == "failed":
+                self.assertEqual(job["output"], {"error": "save unconfirmed"})
+                return
+            time.sleep(.1)
+        self.fail("invalid save confirmation did not fail the job")
 
     def test_generation_does_not_block_tools(self):
         with concurrent.futures.ThreadPoolExecutor(1) as pool:

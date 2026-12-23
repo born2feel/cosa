@@ -15,7 +15,7 @@ ENV = ROOT / ".env.stage"
 PROJECT = "cosa-stage"
 DOCKER = ["sudo", "docker"]
 COMPOSE = [*DOCKER, "compose", "--project-name", PROJECT, "--env-file", str(ENV), "-f", str(ROOT / "compose.yaml")]
-PORTS = (15439, 18090, 18100, 15678, 18088)
+PORTS = (15439, 18090, 18100, 15678, 18088, 18434)
 KEYS = ("STAGE_DB_PASSWORD", "COSA_WEBHOOK_SECRET", "COSA_ADMIN_KEY", "MEMORY_API_KEY")
 
 
@@ -44,7 +44,8 @@ def prepare():
     images = run([*DOCKER, "images", "-q", "cosa-local-stage:rc"], True)
     require(not existing.strip() and not images.strip() and PROJECT + "_pg" not in volumes
             and PROJECT + "_default" not in networks, "Existing stage resources. No changes.")
-    with ENV.open("x", encoding="ascii") as f:
+    fd = os.open(ENV, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
         for key in KEYS:
             f.write(key + "=" + secrets.token_hex(32) + "\n")
 
@@ -70,7 +71,8 @@ def smoke():
     else:
         raise RuntimeError("stage memory not ready")
     print("stage health", {k: status.get(k) is True for k in ("ollama", "memory", "n8n")})
-    require(status.get("n8n") is False, "unexpected n8n connection")
+    require(status.get("n8n") is False and status.get("ollama") is False,
+            "unexpected connection to an external integration")
     data = api("/webhook/cosa-telegram", {"message": "137 * 249", "user_id": "42"})
     require(data.get("output") == "34113" and data.get("route") == "calculator", "bad calculator")
     print("stage calculator OK")
@@ -96,7 +98,7 @@ def start():
 
 def main(action):
     require(sys.platform == "linux" and os.getuid() != 0, "run as unprivileged Linux user")
-    require(action in ("install", "check", "down", "up"), "unknown action")
+    require(action in ("install", "check", "down", "up", "restore-test"), "unknown action")
     os.chdir(ROOT)
     os.umask(0o077)
     run(["sudo", "-v"])
@@ -108,6 +110,13 @@ def main(action):
     compose("config", "--quiet")
     if action == "down":
         compose("down")
+        return
+    if action == "restore-test":
+        # Check the authenticated stage before touching any synthetic database.
+        smoke()
+        sys.path.insert(0, str(ROOT / "tests"))
+        from restore_contract import restore_contract
+        restore_contract(COMPOSE, ROOT / "memory/schema.sql")
         return
     if action == "install":
         compose("build", "api", timeout=3600)

@@ -25,7 +25,13 @@ pub async fn read(req: RequestBuilder) -> Result<Value> {
         return Err("upstream rejected request");
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|_| "incomplete response")? {
+    while let Some(chunk) = res.chunk().await.map_err(|e| {
+        if e.is_timeout() {
+            "timeout"
+        } else {
+            "incomplete response"
+        }
+    })? {
         if bytes.len() + chunk.len() > 1_048_576 {
             return Err("oversized response");
         }
@@ -69,26 +75,27 @@ impl Services {
             .json(&json!({"user_id":self.cfg.user,"message":text}));
         output(&read(req).await?["output"])
     }
+    async fn memory_healthy(&self) -> Option<bool> {
+        let key = self.cfg.memory_key.as_ref()?;
+        Some(
+            read(
+                self.http
+                    .get(format!("{}/health", self.cfg.memory))
+                    .header("X-COSA-Memory-Key", key)
+                    .timeout(Duration::from_secs(3)),
+            )
+            .await
+            .is_ok_and(|v| v["status"] == "online"),
+        )
+    }
+
     pub async fn health(&self) -> Value {
         let check = |url: String| read(self.http.get(url).timeout(Duration::from_secs(3)));
-        let (ollama, n8n) = tokio::join!(
+        let (ollama, n8n, memory) = tokio::join!(
             check(format!("{}/api/tags", self.cfg.ollama)),
-            check(format!("{}/healthz", self.cfg.n8n))
+            check(format!("{}/healthz", self.cfg.n8n)),
+            self.memory_healthy(),
         );
-        let memory = if let Some(key) = &self.cfg.memory_key {
-            Some(
-                read(
-                    self.http
-                        .get(format!("{}/health", self.cfg.memory))
-                        .header("X-COSA-Memory-Key", key)
-                        .timeout(Duration::from_secs(3)),
-                )
-                .await
-                .is_ok_and(|v| v["status"] == "online"),
-            )
-        } else {
-            None
-        };
         json!({"ollama":ollama.is_ok_and(|v|v["models"].is_array()),"n8n":n8n.is_ok_and(|v|v["status"]=="ok"),"memory":memory})
     }
 }

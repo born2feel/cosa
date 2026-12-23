@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('install','check','up','down')][string]$Action='install')
+param([ValidateSet('install','check','up','down','restore-test')][string]$Action='install')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $sha=git -C $root rev-parse --verify HEAD
@@ -8,7 +8,7 @@ if ($Action -eq 'install') {
     $file = "cosa-stage-$([Guid]::NewGuid().ToString('N')).tar"
     $archive = Join-Path ([IO.Path]::GetTempPath()) $file
     try {
-        git -C $root archive --format=tar "--output=$archive" $sha -- Cargo.toml Cargo.lock memory native Dockerfile .dockerignore compose.yaml ops/stage.py tests/memory_contract.py
+        git -C $root archive --format=tar "--output=$archive" $sha -- Cargo.toml Cargo.lock memory native Dockerfile .dockerignore compose.yaml ops/stage.py tests/memory_contract.py tests/restore_contract.py
         if ($LASTEXITCODE) { throw 'Archive failed' }
         $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
         scp $archive "cosa:~/$file"

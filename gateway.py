@@ -1,5 +1,6 @@
 """COSA Telegram Gateway."""
 import ipaddress
+import json
 import logging
 import random
 import socket
@@ -33,6 +34,7 @@ TYPING_TIMEOUT = (1, 2)
 TYPING_INTERVAL = 4
 STOP_GRACE = 10
 CHUNK_LIMIT = 4000
+RESPONSE_LIMIT = 1024 * 1024
 
 log = logging.getLogger("cosa.gateway")
 
@@ -89,30 +91,43 @@ def network_reason(error):
     return "сетевая ошибка"
 
 
+def bounded_json(response):
+    # Count decompressed bytes, not Content-Length (which can be absent or misleading).
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=65536):
+        if len(body) + len(chunk) > RESPONSE_LIMIT:
+            raise RemoteError("слишком большой ответ")
+        body.extend(chunk)
+    try:
+        return json.loads(body)
+    except (ValueError, RecursionError):
+        raise RemoteError("некорректный JSON") from None
+
+
 def request_json(method, url, timeout, *, local=False, **kwargs):
     try:
-        response = client(local).request(
-            method, url, timeout=timeout, allow_redirects=False, **kwargs
-        )
-        if not 200 <= response.status_code < 300:
-            delay = None
-            if response.status_code == 429:
-                try:
-                    delay = response.json()["parameters"]["retry_after"]
-                except (ValueError, KeyError, TypeError):
-                    pass
-            if type(delay) is not int or delay <= 0:
+        with client(local).request(
+            method, url, timeout=timeout, allow_redirects=False, stream=True, **kwargs
+        ) as response:
+            if not 200 <= response.status_code < 300:
                 delay = None
-            raise RemoteError(f"HTTP {response.status_code}", delay)
-        return response.json()
+                if response.status_code == 429:
+                    try:
+                        delay = bounded_json(response)["parameters"]["retry_after"]
+                    except (RemoteError, KeyError, TypeError):
+                        pass
+                if type(delay) is not int or delay <= 0:
+                    delay = None
+                if response.status_code == 504:
+                    raise RemoteTimeout("таймаут")
+                raise RemoteError(f"HTTP {response.status_code}", delay)
+            return bounded_json(response)
     except requests.ConnectTimeout:
         raise RemoteTimeout("connect timeout") from None
     except requests.Timeout:
         raise RemoteTimeout("таймаут") from None
     except requests.RequestException as error:
         # A requests exception can contain the bot token in its URL.
-        if isinstance(error, requests.exceptions.JSONDecodeError):
-            raise RemoteError("некорректный JSON") from None
         raise RemoteError(network_reason(error)) from None
     except ValueError:
         raise RemoteError("некорректный JSON") from None
@@ -484,6 +499,8 @@ class Gateway:
             if isinstance(error, RemoteTimeout):
                 outcome = "timeout"
                 answer = f"COSA: {self.api.backend} не успел ответить."
+            elif self.api.backend == "native" and str(error) == "HTTP 429":
+                answer = "COSA: модель занята. Повтори запрос позже."
             else:
                 answer = "COSA: ошибка обработки запроса."
         finally:

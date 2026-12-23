@@ -35,6 +35,19 @@ PG_BIN="$(pg_config --bindir)" python -B tests/postgres.py
 
 The test creates an isolated cluster in a temporary directory and starts the compiled Memory service on a free port. It checks authorization, simultaneous duplicate writes, search, updates and deletion. It shuts down the test cluster on completion.
 
+## Backup restoration drill
+
+On a disposable Linux runner with Docker Compose, run:
+
+```bash
+python -I -B ops/stage.py install
+python -I -B ops/stage.py restore-test
+python -I -B ops/stage.py down
+```
+
+Use fresh staging resources and run the last command even after a failed test.
+The drill uses PostgreSQL's real dump and restore tools on two temporary synthetic databases within the isolated staging container. It verifies complete rows, the owner/time index, the ID sequence and source integrity. It does not read or restore existing user databases, environment files or production archives. CI runs this drill after the staging smoke test.
+
 ## Reviewing changes
 
 - Include the smallest regression test that demonstrates the behavior. Keep live credentials and workflow exports out of fixtures.

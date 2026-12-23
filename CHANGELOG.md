@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Bound the Telegram adapter's decoded HTTP responses to 1 MiB and reject malformed JSON without terminating its workers.
+- Run native health probes concurrently, bound multi-step request latency to 270 seconds, report oversized upstream replies as HTTP 502 and reject unconfirmed memory writes.
+- Keep staging disconnected from the host's working Ollama endpoint; create staging credentials with restrictive permissions.
+- Add a real synthetic PostgreSQL dump/restore drill to staging and CI, verifying complete data, indexes and sequence state without accessing a user database.
+
 - Added `cosa demo` for an authenticated in-memory calculation with no setup. The CLI accepts standard input for questions, schedules and proposed notes.
 - Added an English and Russian console with service status, process counters, a session lock and job controls. Chat and evidence prompts now follow the language of the question.
 - Updated Telegram diagnostics to check the selected backend, configured loopback endpoints and primary model.

@@ -84,6 +84,7 @@ class FakeServices:
         response = requests.Response()
         response.status_code = status
         response._content = value if isinstance(value, bytes) else json.dumps(value).encode()
+        response._content_consumed = True
         return response
 
 
@@ -192,6 +193,7 @@ class GatewayTests(unittest.TestCase):
             (requests.Timeout(TOKEN), "не успел"),
             (requests.ConnectionError(SECRET), "ошибка"),
             ((502, {"output": TOKEN}), "ошибка"),
+            ((504, {"output": TOKEN}), "не успел"),
             (b"not JSON", "ошибка"),
             ({"output": "  "}, "ошибка"),
             ({"output": "recovered"}, "recovered"),

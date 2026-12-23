@@ -101,7 +101,9 @@ impl Services {
             .post(format!("{}/memories", self.cfg.memory))
             .json(&json!({"user_id":self.cfg.user,"content":content}));
         let v = read(self.memory_request(req)?).await?;
-        if !v["id"].is_i64() {
+        if !v["id"].as_i64().is_some_and(|id| id > 0)
+            || !matches!(v["status"].as_str(), Some("saved" | "existing"))
+        {
             return Err("save unconfirmed");
         }
         Ok(json!({"id":v["id"],"status":v["status"]}))

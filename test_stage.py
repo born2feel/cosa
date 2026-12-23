@@ -20,6 +20,7 @@ class StageTests(unittest.TestCase):
         keys = dict(row.split("=",1) for row in self.env.read_text().splitlines())
         self.assertEqual(len(set(keys.values())), 4)
         self.assertNotIn("TELEGRAM_BOT_TOKEN", keys)
+        self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
         with self.assertRaises(RuntimeError):
             stage.prepare()
 
@@ -37,4 +38,8 @@ class StageTests(unittest.TestCase):
 
     def test_archive_whitelist(self):
         self.assertNotIn("gateway.py", Path("ops/stage.ps1").read_text().split("git -C $root archive")[1].splitlines()[0])
-        self.assertNotIn("TELEGRAM_BOT_TOKEN", Path("compose.yaml").read_text())
+        compose = Path("compose.yaml").read_text()
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", compose)
+        self.assertIn("COSA_OLLAMA: 127.0.0.1:18434", compose)
+        self.assertIn(18434, stage.PORTS)
+        self.assertIn("tests/restore_contract.py", Path("ops/stage.ps1").read_text())

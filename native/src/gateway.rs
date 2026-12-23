@@ -51,7 +51,8 @@ fn reply(result: Result<Value>) -> Response {
                 | "service unavailable"
                 | "incomplete response"
                 | "invalid JSON"
-                | "invalid output" => StatusCode::BAD_GATEWAY,
+                | "invalid output"
+                | "oversized response" => StatusCode::BAD_GATEWAY,
                 _ => StatusCode::UNPROCESSABLE_ENTITY,
             };
             (code, Json(json!({"error":e}))).into_response()

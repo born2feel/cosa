@@ -10,6 +10,7 @@ The current milestone is a reproducible single-owner assistant on a CPU-only Lin
 - [x] PostgreSQL memory, literal recall, optional embedding ranking and reviewed imports.
 - [x] One-shot background tasks, limited retries and user approval for memory writes.
 - [x] Local HTTP tests, isolated PostgreSQL tests, staging scripts and history checks.
+- [x] Automated synthetic PostgreSQL dump/restore drill in CI.
 
 ## Release checks
 
@@ -18,7 +19,7 @@ The current milestone is a reproducible single-owner assistant on a CPU-only Lin
 - [ ] Verify Telegram commands during generation and after every SSH session closes. Compare the systemd process ID and restart count.
 - [ ] Measure cold and warm latency, queue wait and peak memory under comparable workloads.
 - [ ] Check the console on a physical phone over a private tunnel.
-- [ ] Restore a backup into an isolated database and verify the rollback steps.
+- [ ] Restore an actual encrypted deployment backup into an isolated environment and verify the rollback steps. The synthetic database drill is not a full deployment restore.
 
 ## Later work
 

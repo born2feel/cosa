@@ -10,7 +10,7 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
 
@@ -47,9 +47,13 @@ impl Core {
     pub async fn ask(&self, text: &str, model: Option<&str>) -> Result<Value> {
         let start = Instant::now();
         let id = self.stats.requests.fetch_add(1, Relaxed) + 1;
-        let result = self
-            .dispatch(text, model.unwrap_or(&self.services.cfg.models[0]))
-            .await;
+        // Keep multi-step routes within the adapter's 300-second read budget.
+        let result = tokio::time::timeout(
+            Duration::from_secs(270),
+            self.dispatch(text, model.unwrap_or(&self.services.cfg.models[0])),
+        )
+        .await
+        .unwrap_or(Err("timeout"));
         let elapsed = start.elapsed().as_millis() as u64;
         self.stats.elapsed.fetch_add(elapsed, Relaxed);
         if result.is_err() {
